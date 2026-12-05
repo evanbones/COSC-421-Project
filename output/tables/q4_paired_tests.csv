@@ -1,0 +1,3 @@
+tie_break,games_both_solved,mean_diff_clicks,wilcoxon_p,greedy_only_solved,hub_only_solved,mcnemar_p
+random,3761,-0.545599574581229,9.94341854697337e-06,284,271,0.610491756745271
+out-degree,4192,-0.141698473282443,0.0760788385432111,56,47,0.430542638174761
