@@ -70,5 +70,93 @@ compare <- rbindlist(lapply(measures, function(m) data.table(
 fwrite(compare, table_path("centrality_vs_usage.csv"))
 print(compare)
 
-# TODO: does routing through top hubs shorten paths? (compare path
-# length for games that pass through a top-k hub vs. games that don't)
+# ---- Does routing through top hubs shorten paths? ----
+# A) Observed: do games that pass through a top-k hub finish in fewer clicks?
+# B) Structural: how much longer is the best route via a top-k hub than the
+#    shortest route? (No human behaviour involved.)
+#
+# Hubs are defined from graph measures only, NOT from usage, because usage
+# comes from these same games and would make the comparison circular.
+
+# Per-game table (finished games, back-clicks removed)
+fin   <- paths[finished == TRUE]
+clean <- lapply(fin$steps, function(s) s[s != "<"])
+clean <- clean[lengths(clean) >= 2]
+
+games <- data.table(
+  start    = vapply(clean, function(s) s[1], character(1)),
+  target   = vapply(clean, function(s) s[length(s)], character(1)),
+  n_clicks = lengths(clean) - 1L,   # forward clicks only; back-clicks not counted
+  mid      = lapply(clean, function(s)   # articles strictly between start and target
+    if (length(s) > 2) s[2:(length(s) - 1)] else character(0))
+)
+
+# Shortest possible path for each game's start -> target pair
+starts  <- unique(games$start)
+targets <- unique(games$target)
+D <- distances(g, v = starts, to = targets, mode = "out")
+games[, shortest := D[cbind(start, target)]]
+
+# Keep reachable pairs where at least one intermediate article is possible,
+# otherwise a game can't pass through a hub by construction
+games <- games[is.finite(shortest) & shortest >= 2]
+games[, excess := n_clicks - shortest]   # clicks beyond the optimum
+
+hub_measures <- c("pagerank", "in_degree", "betweenness")
+ks   <- c(10, 25, 50, 100)
+grid <- CJ(measure = hub_measures, k = ks, sorted = FALSE)
+
+# ---- A) Observed: games through a hub vs. games that avoid all hubs ----
+observed <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
+  m <- grid$measure[i]; k <- grid$k[i]
+  hubs <- cent[order(-get(m))][1:k, article]
+  thru <- vapply(games$mid, function(x) any(x %in% hubs), logical(1))
+  
+  # Adjust for how far apart start and target are
+  fit  <- lm(n_clicks ~ thru + shortest, data = games)
+  wt   <- wilcox.test(games$n_clicks[thru], games$n_clicks[!thru], exact = FALSE)
+  
+  data.table(
+    measure          = m,
+    k                = k,
+    n_through        = sum(thru),
+    n_avoid          = sum(!thru),
+    median_clicks_through = median(games$n_clicks[thru]),
+    median_clicks_avoid   = median(games$n_clicks[!thru]),
+    mean_excess_through   = mean(games$excess[thru]),
+    mean_excess_avoid     = mean(games$excess[!thru]),
+    adj_diff_clicks  = unname(coef(fit)["thruTRUE"]),  # clicks, after controlling for shortest path
+    wilcox_p         = wt$p.value
+  )
+}))
+fwrite(observed, table_path("hub_routing_observed.csv"))
+print(observed)
+
+# ---- B) Structural: detour cost of forcing a route through a hub ----
+# For each game: min over hubs h of d(start, h) + d(h, target), compared with
+# the unconstrained shortest path. Hubs that are the start/target are skipped.
+detour <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
+  m <- grid$measure[i]; k <- grid$k[i]
+  hubs <- cent[order(-get(m))][1:k, article]
+  S2H  <- distances(g, v = starts, to = hubs,    mode = "out")  # start -> hub
+  H2T  <- distances(g, v = hubs,   to = targets, mode = "out")  # hub -> target
+  
+  via <- vapply(seq_len(nrow(games)), function(j) {
+    ok <- hubs != games$start[j] & hubs != games$target[j]
+    min(S2H[games$start[j], ok] + H2T[ok, games$target[j]])
+  }, numeric(1))
+  
+  d <- via - games$shortest
+  data.table(
+    measure         = m,
+    k               = k,
+    pct_reachable   = mean(is.finite(d)),
+    pct_on_shortest = mean(d == 0, na.rm = TRUE),   # a hub already sits on a shortest path
+    mean_detour     = mean(d[is.finite(d)]),
+    median_detour   = median(d[is.finite(d)])
+  )
+}))
+fwrite(detour, table_path("hub_routing_detour.csv"))
+print(detour)
+
+
