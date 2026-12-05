@@ -129,7 +129,7 @@ observed <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
     wilcox_p         = wt$p.value
   )
 }))
-fwrite(observed, table_path("hub_routing_observed.csv"))
+fwrite(observed, table_path("q1_hub_routing_observed.csv"))
 print(observed)
 
 # ---- B) Structural: detour cost of forcing a route through a hub ----
@@ -156,7 +156,7 @@ detour <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
     median_detour   = median(d[is.finite(d)])
   )
 }))
-fwrite(detour, table_path("hub_routing_detour.csv"))
+fwrite(detour, table_path("q1_hub_routing_detour.csv"))
 print(detour)
 
 
