@@ -11,6 +11,8 @@
 #   output/tables/centrality_vs_usage.csv      Spearman correlation with waypoint usage
 #   output/tables/q1_hub_routing_observed.csv  hub routing through different measures observed in human tests
 #   output/tables/q1_hub_routing_detour.csv    hub routing through different measures on shortest paths
+#   output/figures/q1_hub-detour_by_k.png      shows pct on shortest path, mean detour through shortest hub, and games where there is a hub route
+#   output/figures/q1_centrality_spearman_bar  shows spearman correlation on a bar chart
 source(here::here("R/helpers.R"))
 g     <- load_graph()
 paths <- load_paths()
@@ -161,4 +163,58 @@ detour <- rbindlist(lapply(seq_len(nrow(grid)), function(i) {
 fwrite(detour, table_path("q1_hub_routing_detour.csv"))
 print(detour)
 
+# ---- Plot: hub detour by k ----
+detour <- fread(table_path("q1_hub_routing_detour.csv"))
 
+# Show the share columns as percentages
+detour[, `:=`(pct_on_shortest = 100 * pct_on_shortest,
+              pct_reachable   = 100 * pct_reachable)]
+
+plot_dt <- melt(detour,
+                id.vars       = c("measure", "k"),
+                measure.vars  = c("pct_on_shortest", "mean_detour", "pct_reachable"),
+                variable.name = "metric",
+                value.name    = "value")
+plot_dt[, metric := factor(metric,
+                           levels = c("pct_on_shortest", "mean_detour", "pct_reachable"),
+                           labels = c("Games with a hub on a shortest path (%)",
+                                      "Mean detour through a hub (extra clicks)",
+                                      "Games where a hub route exists (%)"))]
+
+p_detour <- ggplot(plot_dt, aes(x = k, y = value, colour = measure)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2) +
+  facet_wrap(~metric, ncol = 1, scales = "free_y") +
+  scale_x_continuous(breaks = sort(unique(detour$k))) +
+  labs(title  = "Does routing through top hubs cost extra clicks?",
+       x      = "Number of top hubs (k)",
+       y      = NULL,
+       colour = "Hub measure") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+ggsave(figure_path("q1_hub_detour_by_k.png"), p_detour,
+       width = 7, height = 8, dpi = 300)
+
+# --- Plot: spearman correlation by measure ---
+
+cmp <- fread(table_path("centrality_vs_usage.csv"))
+cmp[, tier := fifelse(measure %in% c("out_degree", "closeness_out", "hub"),
+                      "Outgoing-focused", "Incoming-focused")]
+
+p_spear <- ggplot(cmp, aes(x = reorder(measure, spearman), y = spearman, fill = tier)) +
+  geom_col() +
+  geom_text(aes(label = round(spearman, 2)), hjust = -0.15, size = 3.5) +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = c("Incoming-focused" = "#4F81BD",
+                               "Outgoing-focused" = "#C0504D")) +
+  labs(title = "How well each centrality measure predicts waypoint usage",
+       x = NULL,
+       y = "Spearman correlation with waypoint usage",
+       fill = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+ggsave(figure_path("q1_centrality_spearman_bar.png"), p_spear,
+       width = 7, height = 4.5, dpi = 300)
