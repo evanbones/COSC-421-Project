@@ -6,9 +6,11 @@
 # clicked through on the way to a target (excluding the start and target).
 #
 # Outputs:
-#   output/tables/centrality.csv           every measure for every article
-#   output/tables/centrality_top10.csv     top 10 articles per measure
-#   output/tables/centrality_vs_usage.csv  Spearman correlation with waypoint usage
+#   output/tables/centrality.csv               every measure for every article
+#   output/tables/centrality_top10.csv         top 10 articles per measure
+#   output/tables/centrality_vs_usage.csv      Spearman correlation with waypoint usage
+#   output/tables/q1_hub_routing_observed.csv  hub routing through different measures observed in human tests
+#   output/tables/q1_hub_routing_detour.csv    hub routing through different measures on shortest paths
 source(here::here("R/helpers.R"))
 g     <- load_graph()
 paths <- load_paths()
