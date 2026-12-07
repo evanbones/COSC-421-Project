@@ -55,3 +55,44 @@ print(head(top_core, 30))
 
 print("average coreness of an article (out core)")
 print(mean(out_core))
+
+
+# 6c: coreness of the articles in each human game
+step_cores <- lapply(paths$steps, function(s) core_lookup[s])   # back-clicks become NA
+
+paths[, mean_core  := vapply(step_cores, function(x) mean(x, na.rm = TRUE), numeric(1))]
+paths[, max_core   := vapply(step_cores, function(x)
+  if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE), numeric(1))]
+paths[, start_core := vapply(step_cores, function(x) as.numeric(x[1]), numeric(1))]
+paths[, hit_top_core := max_core == max(out_core)]
+
+core_summary <- paths[, .(games = .N,
+                          mean_start_core = mean(start_core, na.rm = TRUE),
+                          mean_path_core  = mean(mean_core,  na.rm = TRUE),
+                          mean_max_core   = mean(max_core,   na.rm = TRUE),
+                          prop_hit_top_core = mean(hit_top_core, na.rm = TRUE)),
+                      by = finished]
+print(core_summary)
+fwrite(core_summary, table_path("core_vs_finished.csv"))
+
+print(wilcox.test(start_core ~ finished, data = paths))
+print(wilcox.test(mean_core  ~ finished, data = paths))
+print(wilcox.test(max_core   ~ finished, data = paths))
+
+# 6d: do finished games move through high cores? (coreness by position in path)
+profile <- rbindlist(lapply(seq_len(nrow(paths)), function(i) {
+  x <- as.numeric(step_cores[[i]])
+  data.table(game = i, finished = paths$finished[i], step = seq_along(x), core = x)
+}))
+profile[, n_steps := .N, by = game]
+profile[, stage := cut((step - 1) / pmax(n_steps - 1, 1),
+                       breaks = c(-Inf, 1/3, 2/3, Inf),
+                       labels = c("first third", "middle third", "last third"))]
+
+stage_summary <- profile[, .(mean_core = mean(core, na.rm = TRUE)), by = .(finished, stage)]
+print(stage_summary)
+fwrite(stage_summary, table_path("core_by_path_stage.csv"))
+
+# 6e: does the start article's coreness predict finishing?
+fit_core <- glm(finished ~ start_core, data = paths, family = binomial)
+print(summary(fit_core))
