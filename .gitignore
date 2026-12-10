@@ -5,12 +5,6 @@
 .Ruserdata
 *.Rproj.user
 
-# Data
-data/raw/*
-data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-
 # Rendered report output
 report/*.html
 report/*.pdf
