@@ -60,6 +60,7 @@ print(mean(out_core))
 
 
 # coreness of the articles in each human game
+core_lookup <- setNames(out_core, V(g)$name)   # article name -> out-coreness
 step_cores <- lapply(paths$steps, function(s) core_lookup[s])   # back-clicks become NA
 
 paths[, mean_core  := vapply(step_cores, function(x) mean(x, na.rm = TRUE), numeric(1))]
