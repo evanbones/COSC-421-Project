@@ -12,6 +12,8 @@ is_sink <- out_degree == 0
 sink_names <- V(g)$name[is_sink]
 print("Number of Sinks")
 print(length(sink_names))
+print("Percentage of Sinks")
+print(mean(is_sink)*100)
 print("Names of Sinks")
 print(sink_names)
 print("In-degree of Sinks")
@@ -23,7 +25,7 @@ for (i in 1:nrow(paths)) {
   s <- paths$steps[[i]]
   
   if (paths$finished[i]) {
-    s <- s[-length(s)]  # if finished drop the target as it is not unintentional
+    s <- s[-length(s)]
    }
   
   visited_sink[i] <- any(s %in% sink_names)
@@ -57,7 +59,7 @@ print("average coreness of an article (out core)")
 print(mean(out_core))
 
 
-# 6c: coreness of the articles in each human game
+# coreness of the articles in each human game
 step_cores <- lapply(paths$steps, function(s) core_lookup[s])   # back-clicks become NA
 
 paths[, mean_core  := vapply(step_cores, function(x) mean(x, na.rm = TRUE), numeric(1))]
@@ -79,7 +81,7 @@ print(wilcox.test(start_core ~ finished, data = paths))
 print(wilcox.test(mean_core  ~ finished, data = paths))
 print(wilcox.test(max_core   ~ finished, data = paths))
 
-# 6d: do finished games move through high cores? (coreness by position in path)
+# do finished games move through high cores? (coreness by position in path)
 profile <- rbindlist(lapply(seq_len(nrow(paths)), function(i) {
   x <- as.numeric(step_cores[[i]])
   data.table(game = i, finished = paths$finished[i], step = seq_along(x), core = x)
@@ -93,6 +95,6 @@ stage_summary <- profile[, .(mean_core = mean(core, na.rm = TRUE)), by = .(finis
 print(stage_summary)
 fwrite(stage_summary, table_path("core_by_path_stage.csv"))
 
-# 6e: does the start article's coreness predict finishing?
+# does the start article's coreness predict finishing?
 fit_core <- glm(finished ~ start_core, data = paths, family = binomial)
 print(summary(fit_core))
